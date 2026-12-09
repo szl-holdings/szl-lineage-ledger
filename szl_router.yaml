@@ -1,0 +1,9 @@
+# szl_router service registration - szl-lineage-ledger
+service: szl-lineage-ledger
+kind: tool
+provider_routes:
+  assistant: szl-nemotron        # NVIDIA Nemotron-3-Nano-30B-A3B via HF router (this capability was proposed by Nemotron itself)
+  reviewer: kimi-k3.1-pro        # Kimi Pro workhorse (governing reviewer)
+usage: |
+  Builds tamper-evident lineage records (sha256 per file, canonical root
+  hash) for HF models without downloading weights. Anchors to wave-logs.

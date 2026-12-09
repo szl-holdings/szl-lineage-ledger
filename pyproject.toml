@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "szl-lineage-ledger"
+version = "0.1.0"
+description = "Verifiable Lineage Ledger: sha256 lineage proofs over HF models anchored to wave-logs"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "SZL Holdings" }]
+dependencies = ["huggingface_hub>=0.30"]
+
+[project.scripts]
+szl-vll = "szl_lineage_ledger.ledger:main"
+
+[tool.setuptools.packages.find]
+include = ["szl_lineage_ledger*"]
