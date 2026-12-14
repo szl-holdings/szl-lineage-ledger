@@ -4,7 +4,19 @@
 
 Honest by design: hash sources are labeled. LFS file hashes are the sha256 OIDs the Hub computes for stored objects; small text files are downloaded and hashed directly. Nothing is claimed to be verified that was not measured.
 
+## Scope and data boundary
+
+The repository produces cryptographic lineage records for Hugging Face models. Whether it is non-clinical, and whether it accepts PHI or patient data, is UNKNOWN; the excerpt states no clinical or data-acceptance boundary.
+
 ## Install
+
+## What this is NOT
+
+- It is not a process that downloads weights for hashing; weights are included without being downloaded.
+- It is not direct local hashing of every file; LFS hashes are Hub-computed sha256 OIDs, while small text files are downloaded and hashed directly.
+- It is not verification without a recorded root; the verify command uses `--root <sha256>`.
+- It is not a claim of verification beyond measurement; nothing is claimed to be verified that was not measured.
+- It is not stated to anchor or publish roots automatically; ledger anchoring and wave-log publication are described as possibilities.
 
 ```bash
 pip install .
