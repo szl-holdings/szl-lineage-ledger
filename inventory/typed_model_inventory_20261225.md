@@ -20,7 +20,7 @@ Supersedes the stale "339 models" headline. See `docs/supersede-339-headline-202
 | adapter-config-only | 3 | 0 | 3 | MISSING |
 | **total** | **401** | **161** | **240** | LISTED 172 / MISSING 229 |
 
-Not filename-inventory classes map to bytes states: adapter / gguf / weights-small / full-checkpoint = LISTED (172 with recognized artifact files); card-only / software / receipt-evidence / adapter-config-only = MISSING (229 without).
+Note: filename-inventory classes map to bytes states: adapter / gguf / weights-small / full-checkpoint = LISTED (172 with recognized artifact files); card-only / software / receipt-evidence / adapter-config-only = MISSING (229 without).
 
 ## Evidence boundary
 A provider model-entry count is not a completed-training, evaluation or qualified-deployment count. Provider filenames, LFS flags and LFS OIDs are provider metadata; they never establish VERIFIED or INVALID. VERIFIED would require local SHA-256 measurement against an independently authorized expected digest for every recognized artifact - no such measurement was performed. MISSING is name-scoped suffix-absence in this enumeration, not the v1 generator's attested MISSING. Training/evaluation/serving UNKNOWN means unobserved, not NOT_RUN or NOT_DEPLOYED. No name-derived lineage transfer is performed. The 2026-12-21 provider-published audit (`hf://datasets/SZLHOLDINGS/wave-logs/mesh/2026-12-21/org-model-audit/audit_final.csv`) cross-references 400 of 401 rows by name (see `limits` in the JSON for the one swap).
