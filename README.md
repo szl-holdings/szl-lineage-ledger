@@ -39,7 +39,7 @@ The root hash is the sha256 of the canonical file list (path, sha256, size per l
 
 ## Why it matters
 
-209 models in the estate carry the house's name. The VLL gives every one of them a tamper-evident fingerprint that can be published to wave-logs, so "Model X is the same weights we evaluated on date D" becomes a checkable claim instead of an assertion.
+339 models in the estate carry the house's name (measured 2026-12-24 via HF API enumeration of SZLHOLDINGS models; the previous figure of 209 dates to the 2026-12-10 audit and was already flagged as unre-crawled in docs/LEADERS-STUDY.md tranche t10). The VLL gives every one of them a tamper-evident fingerprint that can be published to wave-logs, so "Model X is the same weights we evaluated on date D" becomes a checkable claim instead of an assertion.
 
 ## Estate wiring
 
