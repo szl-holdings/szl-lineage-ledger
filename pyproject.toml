@@ -12,8 +12,14 @@ license = { text = "MIT" }
 authors = [{ name = "SZL Holdings" }]
 dependencies = ["huggingface_hub>=0.30"]
 
+[project.optional-dependencies]
+signed-receipts = ["szl-receipt-dsse==0.3.9"]
+
 [project.scripts]
 szl-vll = "szl_lineage_ledger.ledger:main"
 
 [tool.setuptools.packages.find]
 include = ["szl_lineage_ledger*"]
+
+[tool.uv]
+constraint-dependencies = ["cryptography==50.0.2", "in-toto-attestation==0.9.3"]

@@ -28,3 +28,13 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: pip install -e . pytest
       - run: pytest -q
+      - name: Verify default install has no signed verifier
+        run: python -c "import importlib.util; assert importlib.util.find_spec('szl_receipt') is None"
+      - name: Install pinned uv
+        run: python -m pip install uv==0.13.9
+      - name: Test locked signed receipt extra
+        run: |
+          uv sync --locked --extra signed-receipts --no-install-project --python "${{ matrix.python }}"
+          uv run --no-sync python -c "from importlib.metadata import version; assert version('szl-receipt-dsse') == '0.3.9'; assert version('cryptography') == '50.0.2'; assert version('in-toto-attestation') == '0.9.3'"
+          uv run --no-sync python -B -m unittest discover -s tests -p 'test_*artifact_binding.py'
+          uv run --no-sync python -O -B -m unittest discover -s tests -p 'test_*artifact_binding.py'
