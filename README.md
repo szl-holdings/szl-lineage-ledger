@@ -10,9 +10,20 @@ The repository produces cryptographic lineage records for Hugging Face models. W
 
 ## Install
 
+Supported Python floor: **3.11+**. The maintained lock is resolved for Python 3.11 and later; the CI matrix exercises 3.11 and 3.12 with the exact default and signed-receipts dependencies. Python 3.10 is no longer in this source support contract. No new package release is implied by this change.
+
 ```bash
 pip install .
 ```
+
+For reproducible development/test installs, use uv 0.13.9 and the committed lock:
+
+```bash
+uv sync --locked --python 3.11
+uv sync --locked --extra signed-receipts --python 3.11
+```
+
+The optional signed-receipts extra remains `szl-receipt-dsse==0.3.9`; its existing cryptography and in-toto-attestation constraints are unchanged. CI runs synthetic tests with Hugging Face offline mode; provider/model runtime behavior is not exercised.
 
 ## What this is NOT
 
