@@ -9,7 +9,7 @@ import re
 MAX_DOCUMENT_BYTES = 8 * 1024 * 1024
 MAX_SHARDS = 10_000
 MAX_PARAMETERS = 100_000
-DEFAULT_MAX_BYTES = 1024**4
+DEFAULT_MAX_BYTES = 1024**3  # 1 GiB of declared shard bytes
 CHUNK_BYTES = 1024 * 1024
 _HEX40 = re.compile(r"[0-9a-f]{40}")
 _HEX64 = re.compile(r"[0-9a-f]{64}")
