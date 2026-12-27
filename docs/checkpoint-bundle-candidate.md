@@ -16,7 +16,9 @@ schema `szl.checkpoint-bundle/v1` requires `schema`, `repo_id`, `revision`,
 The exact raw index digest and size must match; the set of unique referenced
 shard filenames must equal the manifest shard set. Duplicate JSON keys,
 ambiguous paths, floating revisions, missing/extra shards and wrong byte
-counts/digests are held. Documents and aggregate expected bytes are bounded.
+counts/digests are held. Documents are separately bounded; the default and hard ceiling for the sum of
+declared shard sizes is 1 GiB (1,073,741,824 bytes). The caller may lower,
+not raise, that ceiling. Index/manifest bytes are not included in this sum.
 Stream reads are capped per shard, including a one-byte EOF probe; a caller
 must supply trusted local streams positioned at the beginning and enforce
 time/resource bounds. No files or network resources are opened by the API.

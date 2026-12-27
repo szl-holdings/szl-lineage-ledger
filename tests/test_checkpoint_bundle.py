@@ -131,3 +131,21 @@ class BundleTests(unittest.TestCase):
         index = b'{"metadata":{"bad":1e999},"weight_map":{"x":"a.bin","y":"b.bin"}}'
         self.manifest["index"] = record("model.index.json", index)
         self.assertEqual(self.evaluate(index=index)["reason_codes"], ["NONFINITE_JSON"])
+
+    def test_default_shard_byte_ceiling(self):
+        limit = 1024**3
+        self.manifest["shards"][0]["size"] = limit - self.manifest["shards"][1]["size"]
+        self.assertEqual(self.evaluate()["status"], "MANIFEST_MATCH_UNMEASURED")
+        self.assertEqual(self.evaluate(max_total_bytes=limit)["status"], "MANIFEST_MATCH_UNMEASURED")
+        self.manifest["shards"][0]["size"] += 1
+        class NoRead:
+            calls = 0
+            def read(self, _n):
+                self.calls += 1
+                raise AssertionError("must not read")
+        recorder = NoRead()
+        streams = {"a.bin": recorder, "b.bin": recorder}
+        self.assertEqual(self.evaluate(streams=streams)["reason_codes"], ["BYTE_BUDGET_EXCEEDED"])
+        self.assertEqual(self.evaluate(streams=streams, max_total_bytes=limit+1)["reason_codes"],
+                         ["INVALID_BYTE_BUDGET"])
+        self.assertEqual(recorder.calls, 0)
