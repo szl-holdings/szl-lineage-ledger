@@ -228,6 +228,41 @@ def provider_files(row: dict[str, Any]) -> list[dict[str, str | None]]:
     return sorted(files, key=lambda item: str(item["path"]).lower())
 
 
+# File names are only layout hints. Group standard adapter weights by their
+# containing directory, not by individual shard, and keep full-checkpoint
+# names separate. A single adapter tag cannot resolve these layouts.
+ADAPTER_WEIGHT_NAME = re.compile(
+    r"adapter_model(?:-\d+-of-\d+)?\.(?:safetensors|bin)", re.IGNORECASE,
+)
+CHECKPOINT_WEIGHT_NAME = re.compile(
+    r"(?:model(?:-\d+-of-\d+)?\.safetensors|"
+    r"pytorch_model(?:-\d+-of-\d+)?\.bin)", re.IGNORECASE,
+)
+
+
+def mixed_artifact_layout(row: dict[str, Any] | None) -> bool:
+    """Detect candidate ambiguity, never prove artifact identity or bytes.
+
+    Positive hints can also occur in a partial file list; incomplete or
+    absent observations cannot establish that a layout is *not* mixed.
+    """
+    if row is None or "files" not in row:
+        return False
+    adapter_roots: set[str] = set()
+    checkpoint_seen = False
+    for item in provider_files(row):
+        path = str(item["path"])
+        # Ignore noncanonical path spellings rather than counting aliases.
+        if "\\" in path or any(part in {"", ".", ".."} for part in path.split("/")):
+            continue
+        root, _, filename = path.rpartition("/")
+        if ADAPTER_WEIGHT_NAME.fullmatch(filename):
+            adapter_roots.add(root)
+        elif CHECKPOINT_WEIGHT_NAME.fullmatch(filename):
+            checkpoint_seen = True
+    return len(adapter_roots) > 1 or bool(adapter_roots and checkpoint_seen)
+
+
 def hash_local_file(path: str) -> str:
     digest = hashlib.sha256()
     with open(path, "rb") as handle:
@@ -452,8 +487,27 @@ def build_inventory(
                 if not isinstance(evidence.get(required), str) or not evidence[required]:
                     raise ValueError("artifact_kind evidence requires " + required)
                 kind_evidence[required] = evidence[required]
-        byte_state, byte_basis, byte_detail, byte_flags = byte_observation(files.get(key))
+        file_row = files.get(key)
+        byte_state, byte_basis, byte_detail, byte_flags = byte_observation(file_row)
         flags.extend(byte_flags)
+        # Validate supplied evidence even when its scope cannot qualify a
+        # mixed-layout repository. A hold must not conceal malformed input.
+        dimensions = {
+            "training": qualification(qual, "training", TRAINING_STATES),
+            "evaluation": qualification(qual, "evaluation", EVALUATION_STATES),
+            "serving": qualification(qual, "serving", SERVING_STATES),
+        }
+        if mixed_artifact_layout(file_row):
+            kind, kind_basis = "UNKNOWN", "MIXED_ARTIFACT_LAYOUT_CANDIDATE"
+            kind_evidence = {}
+            flags.append("MIXED_ARTIFACT_LAYOUT_CANDIDATE")
+            flags.append("ARTIFACT_SCOPED_QUALIFICATION_REQUIRED")
+            # v1 qualification is bound only to repository identity/revision.
+            # Even a valid receipt cannot identify *which* artifact it covers.
+            dimensions = {
+                field: {"status": "UNKNOWN", "basis": "ARTIFACT_SCOPE_UNRESOLVED"}
+                for field in dimensions
+            }
         rows.append({
             "asset_id": asset["asset_id"],
             "provider_repo_id": f"{asset['namespace']}/{asset['name']}",
@@ -466,9 +520,7 @@ def build_inventory(
             "artifact_bytes": {
                 "status": byte_state, "basis": byte_basis, **byte_detail,
             },
-            "training": qualification(qual, "training", TRAINING_STATES),
-            "evaluation": qualification(qual, "evaluation", EVALUATION_STATES),
-            "serving": qualification(qual, "serving", SERVING_STATES),
+            **dimensions,
             "flags": sorted(set(flags)),
         })
     def counts(field: str) -> dict[str, int]:
@@ -534,6 +586,19 @@ def render_markdown(inventory: dict[str, Any]) -> str:
         for state, count in inventory["counts"][field].items():
             lines.append(f"| {state} | {count} |")
         lines.append("")
+    mixed_count = sum(
+        "MIXED_ARTIFACT_LAYOUT_CANDIDATE" in row["flags"]
+        for row in inventory["models"]
+    )
+    if mixed_count:
+        lines.extend([
+            "## Mixed-artifact qualification hold", "",
+            f"**{mixed_count}** entries flagged `MIXED_ARTIFACT_LAYOUT_CANDIDATE`.",
+            "Filename hints suggest distinct artifacts; v1 repository-level "
+            "qualification cannot bind a particular artifact. Kind, training, "
+            "evaluation and serving remain UNKNOWN pending artifact-scoped evidence.",
+            "",
+        ])
     lines.extend([
         "## Evidence boundary",
         "",
