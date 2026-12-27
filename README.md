@@ -65,6 +65,8 @@ File observations use schema `szl.hf.file-observations/v1`. Each asset row binds
 
 Qualification evidence uses schema `szl.model-qualification/v1` and exact identity/revision rows. Artifact-kind evidence and non-`UNKNOWN` training, evaluation, and serving claims require `evidence_path` and `observed_at`. Similar names never transfer lineage or qualification between assets.
 
+A single repository can contain different artifacts. Standard adapter-weight names in more than one directory, or alongside standard full-checkpoint names, are flagged as `MIXED_ARTIFACT_LAYOUT_CANDIDATE`. Shards in the same directory are grouped, and ordinary full-checkpoint shards alone do not trigger this flag. Positive filename hints may be present even in an incomplete list; their absence does not establish a single-artifact layout. These are layout hints only, not verified artifacts. v1 qualifications bind only the repository/revision, so a mixed candidate has `UNKNOWN` artifact kind and `UNKNOWN` training, evaluation and serving dimensions pending artifact-scoped evidence. Independently measured byte state still follows the existing byte-verification rules. Existing receipt inputs are validated before this hold is applied.
+
 No current inventory is checked in by this change. `UNKNOWN` means unobserved, not `MISSING`, `NOT_RUN`, or `NOT_DEPLOYED`.
 
 ## Estate wiring

@@ -508,6 +508,141 @@ class InventoryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "duplicate local"):
                 build(doc, files)
 
+    def mixed_layout_result(self, paths, *, complete=True, malformed=False):
+        model = asset("layout", ["szl-kind:adapter"])
+        doc = snapshot([model])
+        row = file_row(model, [
+            {"path": path, "provider_lfs_oid": "a" * 64}
+            for path in paths
+        ], complete=complete)
+        qual = {
+            "asset_id": model["asset_id"],
+            "revision": model["revision"]["revision"],
+            **{
+                field: {
+                    "status": status,
+                    "evidence_path": "synthetic/receipt.json#" + field,
+                    "observed_at": OBSERVED,
+                }
+                for field, status in (
+                    ("artifact_kind", "adapter"),
+                    ("training", "COMPLETED"),
+                    ("evaluation", "PASSED_SCOPE"),
+                    ("serving", "QUALIFIED"),
+                )
+            },
+        }
+        if malformed:
+            del qual["serving"]["observed_at"]
+        return build(doc, file_doc([row]), qualification_doc([qual]))
+
+    def assert_mixed_quarantined(self, result, byte_state):
+        row = result["models"][0]
+        self.assertEqual(result["provider_model_entries"], 1)
+        self.assertEqual(row["artifact_kind"], {
+            "status": "UNKNOWN", "basis": "MIXED_ARTIFACT_LAYOUT_CANDIDATE",
+        })
+        self.assertEqual(row["artifact_bytes"]["status"], byte_state)
+        for field in ("training", "evaluation", "serving"):
+            self.assertEqual(row[field], {
+                "status": "UNKNOWN", "basis": "ARTIFACT_SCOPE_UNRESOLVED",
+            })
+            self.assertEqual(result["counts"][field], {"UNKNOWN": 1})
+        self.assertIn("MIXED_ARTIFACT_LAYOUT_CANDIDATE", row["flags"])
+        self.assertIn("ARTIFACT_SCOPED_QUALIFICATION_REQUIRED", row["flags"])
+
+    def test_mixed_adapter_and_checkpoint_do_not_borrow_v1_qualification(self):
+        self.assert_mixed_quarantined(self.mixed_layout_result([
+            "adapter_model.safetensors",
+            "adapter-unsloth/adapter_model.safetensors",
+            "model.safetensors",
+        ]), "LISTED")
+
+    def test_adapter_and_sharded_checkpoint_are_mixed(self):
+        self.assert_mixed_quarantined(self.mixed_layout_result([
+            "lora/adapter_model.bin",
+            "model-00001-of-00002.safetensors",
+            "model-00002-of-00002.safetensors",
+        ]), "LISTED")
+
+    def test_two_adapter_roots_are_mixed_even_without_checkpoint(self):
+        self.assert_mixed_quarantined(self.mixed_layout_result([
+            "first/adapter_model.safetensors",
+            "second/adapter_model.safetensors",
+        ]), "LISTED")
+
+    def test_ordinary_checkpoint_and_adapter_shards_do_not_trigger_mixed(self):
+        for paths in (
+            ["model-00001-of-00002.safetensors", "model-00002-of-00002.safetensors"],
+            ["adapters/adapter_model-00001-of-00002.safetensors",
+             "adapters/adapter_model-00002-of-00002.safetensors"],
+            ["pytorch_model-00001-of-00002.bin", "pytorch_model-00002-of-00002.bin"],
+        ):
+            with self.subTest(paths=paths):
+                row = self.mixed_layout_result(paths)["models"][0]
+                self.assertNotIn("MIXED_ARTIFACT_LAYOUT_CANDIDATE", row["flags"])
+                self.assertEqual(row["artifact_kind"]["status"], "adapter")
+                self.assertEqual(row["evaluation"]["status"], "PASSED_SCOPE")
+                self.assertEqual(row["serving"]["status"], "QUALIFIED")
+
+    def test_incomplete_list_with_mixed_hints_is_quarantined_not_verified(self):
+        self.assert_mixed_quarantined(self.mixed_layout_result([
+            "adapter_model.safetensors", "model.safetensors",
+        ], complete=False), "UNKNOWN")
+
+    def test_incomplete_list_without_mixed_hints_retains_existing_dimensions(self):
+        row = self.mixed_layout_result([
+            "adapter_model.safetensors",
+        ], complete=False)["models"][0]
+        self.assertNotIn("MIXED_ARTIFACT_LAYOUT_CANDIDATE", row["flags"])
+        self.assertEqual(row["artifact_bytes"]["status"], "UNKNOWN")
+        self.assertEqual(row["evaluation"]["status"], "PASSED_SCOPE")
+
+    def test_mixed_layout_does_not_conceal_invalid_qualification(self):
+        with self.assertRaisesRegex(ValueError, "serving requires observed_at"):
+            self.mixed_layout_result([
+                "adapter_model.safetensors", "model.safetensors",
+            ], malformed=True)
+
+    def test_mixed_layout_cli_json_and_markdown_show_hold(self):
+        model = asset("layout", ["szl-kind:adapter"])
+        doc = snapshot([model])
+        files = file_doc([file_row(model, [
+            {"path": "adapter_model.safetensors"},
+            {"path": "model.safetensors"},
+        ])])
+        quals = qualification_doc([{
+            "asset_id": model["asset_id"],
+            "revision": model["revision"]["revision"],
+            "evaluation": {
+                "status": "PASSED_SCOPE",
+                "evidence_path": "synthetic/receipt.json",
+                "observed_at": OBSERVED,
+            },
+        }])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            snapshot_path, file_path, qual_path = (
+                root / name for name in ("snapshot.json", "files.json", "quals.json")
+            )
+            for path, value in ((snapshot_path, doc), (file_path, files), (qual_path, quals)):
+                path.write_text(json.dumps(value), encoding="utf-8")
+            output_json, output_md = root / "out.json", root / "out.md"
+            run = subprocess.run([
+                sys.executable, str(Path(inventory.__file__).resolve()),
+                "--registry-snapshot", str(snapshot_path),
+                "--expected-snapshot-sha256", doc["meta"]["snapshot_sha256"],
+                "--file-observations", str(file_path),
+                "--qualification-evidence", str(qual_path),
+                "--output-json", str(output_json),
+                "--output-md", str(output_md),
+            ], capture_output=True, text=True, check=False, timeout=30)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assert_mixed_quarantined(
+                json.loads(output_json.read_text(encoding="utf-8")), "LISTED",
+            )
+            self.assertIn("MIXED_ARTIFACT_LAYOUT_CANDIDATE", output_md.read_text(encoding="utf-8"))
+
     def test_exact_revision_qualification_evidence(self):
         doc = snapshot()
         model = doc["assets"][0]
